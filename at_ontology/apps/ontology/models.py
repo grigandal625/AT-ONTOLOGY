@@ -183,6 +183,9 @@ class Ontology(OntologyEntity):
         blank=True,
         verbose_name=_("imports"),
     )
+    user_id = models.BigIntegerField(
+        null=True, blank=True, db_index=True, verbose_name=_("user_id")
+    )
 
     class Meta:
         verbose_name = _("ontology")

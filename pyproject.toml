@@ -1,9 +1,10 @@
 [tool.poetry]
 name = "at-ontology"
-version = "0.2.4"
+version = "0.2.5"
 description = ""
 authors = ["grigandal625"]
 readme = "README.md"
+include = ["at_ontology/model_definitions/*.yaml"]
 
 [tool.poetry.dependencies]
 python = "^3.12"
