@@ -180,12 +180,12 @@ class OntologyModelService:
         for vertex_type in ontology_model.vertex_types.all():
             for artifact in vertex_type.artifacts.all():
                 artifact: models.ArtifactDefinition
-                if artifact.default_path and artifact.default_content:
+                if artifact.default_path and artifact.default_content is not None:
                     result[Path(artifact.default_path)] = BytesIO(artifact.default_content)
         for relationship_type in ontology_model.relationship_types.all():
             for artifact in relationship_type.artifacts.all():
                 artifact: models.ArtifactDefinition
-                if artifact.default_path and artifact.default_content:
+                if artifact.default_path and artifact.default_content is not None:
                     result[Path(artifact.default_path)] = BytesIO(artifact.default_content)
         return result
     
@@ -687,7 +687,13 @@ class OntologyModelService:
                     expected=ModelModule.__name__
                 ))
             
-            data = ontology_model.owner.artifacts.get(path).read()
+            stream = ontology_model.owner.artifacts.get(path)
+            if stream is None:
+                stream = ontology_model.owner.artifacts.get(Path(path))
+            if stream is None:
+                raise CreateModelException(_("artifact_not_found{path}").format(path=path))
+            stream.seek(0)
+            data = stream.read()
 
             if isinstance(data, str):
                 data = data.encode('utf-8')

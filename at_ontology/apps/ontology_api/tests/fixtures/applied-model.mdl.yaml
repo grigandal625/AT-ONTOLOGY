@@ -1,0 +1,24 @@
+name: applied-test-model
+description: Прикладная модель для тестов
+imports:
+  - <base-test-model>
+data_types:
+  Applied.data_types.Word:
+    label: Слово
+    derived_from: Base.data_types.Text
+vertex_types:
+  Applied.vertex_types.Item:
+    label: Элемент
+    derived_from: Base.vertex_types.Node
+    properties:
+      note:
+        label: Заметка
+        type: Base.data_types.Text
+relationship_types:
+  Applied.relationship_types.Edge:
+    label: Связь элемента
+    derived_from: Base.relationship_types.Link
+    valid_source_types:
+      - Applied.vertex_types.Item
+    valid_target_types:
+      - Applied.vertex_types.Item

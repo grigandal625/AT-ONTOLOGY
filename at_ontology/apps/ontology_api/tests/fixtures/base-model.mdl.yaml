@@ -1,0 +1,15 @@
+name: base-test-model
+description: Базовые типы для тестов
+data_types:
+  Base.data_types.Text:
+    label: Текст
+vertex_types:
+  Base.vertex_types.Node:
+    label: Узел
+relationship_types:
+  Base.relationship_types.Link:
+    label: Связь
+    valid_source_types:
+      - Base.vertex_types.Node
+    valid_target_types:
+      - Base.vertex_types.Node

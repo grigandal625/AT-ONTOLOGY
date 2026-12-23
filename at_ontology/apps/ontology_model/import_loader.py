@@ -72,12 +72,12 @@ class DBLoader(ImportLoader):
             for artifect_def in vertex_type.artifacts.all():
                 artifect_def: ArtifactDefinition
 
-                if artifect_def.default_path and artifect_def.default_content:
+                if artifect_def.default_path and artifect_def.default_content is not None:
                     module.artifacts[Path(artifect_def.default_path)] = io.BytesIO(artifect_def.default_content)
 
         for relationship_type in ontology_model.relationship_types.all():
             for artifect_def in relationship_type.artifacts.all():
                 artifect_def: ArtifactDefinition
 
-                if artifect_def.default_path and artifect_def.default_content:
+                if artifect_def.default_path and artifect_def.default_content is not None:
                     module.artifacts[Path(artifect_def.default_path)] = io.BytesIO(artifect_def.default_content)

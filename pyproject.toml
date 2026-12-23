@@ -20,6 +20,9 @@ at-ontology-parser = {git = "https://github.com/grigandal625/AT_ONTOLOGY_PARSER.
 django-jet-reboot = "^1.3.10"
 django-extensions = "^4.1"
 python-dotenv = "^1.2.1"
+pyyaml = "^6.0.2"
+drf-spectacular = "^0.30.0"
+adrf = {git = "https://github.com/grigandal625/adrf.git", rev = "main"}
 
 [tool.poetry.group.dev.dependencies]
 pre-commit = "^4.1.0"

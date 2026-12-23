@@ -417,11 +417,12 @@ class OntologyService(object):
 
     @staticmethod
     @atomic
-    def ontology_to_db(ontology: Ontology) -> models.Ontology:
+    def ontology_to_db(ontology: Ontology, user_id: int | None = None) -> models.Ontology:
         result = models.Ontology.objects.create(
             name=ontology.name,
             label=ontology.label,
             description=ontology.description,
+            user_id=user_id,
         )
 
         for resolved in ontology._resolved_imports:
@@ -445,14 +446,20 @@ class OntologyService(object):
     @staticmethod
     def get_content_getter(ontology: Ontology) -> Callable[[str], bytes | None]:
         def default_content_getter(path: str) -> bytes | None:
-            if not isinstance(ontology.owner, ModelModule):
+            if not isinstance(ontology.owner, OntologyModule):
                 raise CreateOntologyException(_("owner_wrong_type{entity}{name}{expected}").format(
                     entity=ontology.owner.__class__.__name__, 
                     name=ontology.owner, 
-                    expected=ModelModule.__name__
+                    expected=OntologyModule.__name__
                 ))
-            
-            data = ontology.owner.artifacts.get(path).read()
+
+            stream = ontology.owner.artifacts.get(path)
+            if stream is None:
+                stream = ontology.owner.artifacts.get(Path(path))
+            if stream is None:
+                raise CreateOntologyException(_("artifact_not_found{path}").format(path=path))
+            stream.seek(0)
+            data = stream.read()
 
             if isinstance(data, str):
                 data = data.encode('utf-8')

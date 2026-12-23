@@ -1,0 +1,17 @@
+name: test-ontology
+description: Тестовая онтология
+imports:
+  - <base-test-model>
+vertices:
+  v1:
+    label: Вершина 1
+    type: Base.vertex_types.Node
+  v2:
+    label: Вершина 2
+    type: Base.vertex_types.Node
+relationships:
+  r1:
+    label: Связь 1
+    type: Base.relationship_types.Link
+    source: v1
+    target: v2

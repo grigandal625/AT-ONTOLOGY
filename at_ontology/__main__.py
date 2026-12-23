@@ -15,13 +15,16 @@ from at_ontology.core.component import ATOntology
 
 logger = logging.getLogger(__name__)
 
+CONNECTION_KEYS = ("url", "host", "port", "login", "password", "virtualhost", "ssl")
 
 django_application = get_asgi_application()
 
 
 def get_component(args: dict = None) -> Tuple[ATOntology, dict]:
-    args = args or get_args()
-    connection_parameters = ConnectionParameters(**args)
+    args = dict(args or get_args())
+    connection_parameters = ConnectionParameters(
+        **{key: args[key] for key in CONNECTION_KEYS if key in args}
+    )
 
     try:
         if not os.path.exists("/var/run/at_ontology/"):
@@ -39,44 +42,41 @@ async def main_with_django(args: dict = None):
     component, args = get_component(args=args)
     server_host = args.pop("server_host", "localhost")
     server_port = args.pop("server_port", 8000)
+    component_task: asyncio.Task | None = None
 
-    async def lifespan(app):
-        """Пользовательский lifespan для управления asyncio жизненным циклом веб-приложения."""
-        logging.basicConfig(level=logging.INFO)
-
-        await component.initialize()
-        await component.register()
-
-        loop = asyncio.get_event_loop()
-        loop.create_task(component.start())
-
-        yield  # Приложение запущено
-
-    # Обертываем Django-приложение с пользовательским lifespan
     async def app(scope, receive, send):
+        nonlocal component_task
         if scope["type"] == "lifespan":
-            # Обработка событий lifespan
             while True:
                 message = await receive()
                 if message["type"] == "lifespan.startup":
-                    # Запуск lifespan
-                    async for _ in lifespan(None):
-                        pass
+                    try:
+                        logging.basicConfig(level=logging.INFO)
+                        await component.initialize()
+                        await component.register()
+                        component_task = asyncio.create_task(component.start())
+                    except Exception as exc:
+                        await send({"type": "lifespan.startup.failed", "message": str(exc)})
+                        return
                     await send({"type": "lifespan.startup.complete"})
                 elif message["type"] == "lifespan.shutdown":
-                    # Завершение lifespan
+                    if component_task is not None:
+                        component_task.cancel()
+                        try:
+                            await component_task
+                        except asyncio.CancelledError:
+                            pass
                     await send({"type": "lifespan.shutdown.complete"})
                     break
         else:
-            # Обработка HTTP-запросов через Django
+            scope["components"] = {"ATOntology": component}
             await django_application(scope, receive, send)
 
-    # Конфигурация и запуск сервера Uvicorn
     config = Config(
-        app=app,  # Передаем обернутое ASGI-приложение
+        app=app,
         host=server_host,
         port=server_port,
-        lifespan="on",  # Включаем поддержку lifespan
+        lifespan="on",
     )
     server = Server(config=config)
     await server.serve()
@@ -88,4 +88,7 @@ if __name__ == "__main__":
         management.call_command("createsuperuser", "--no-input")
     except management.base.CommandError:
         pass
+    from at_ontology.model_definitions import load_standard_models_if_missing
+
+    load_standard_models_if_missing()
     asyncio.run(main_with_django(args=args))

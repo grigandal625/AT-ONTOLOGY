@@ -24,12 +24,12 @@ CWD = Path(os.getcwd()).resolve()
 # See https://docs.djangoproject.com/en/4.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-8b+284-gtkrw!mkd5z@t%o*lsyuf$5#tks3j4as9&x6jj9duo)"
+SECRET_KEY = os.getenv("SECRET_KEY", "django-insecure-8b+284-gtkrw!mkd5z@t%o*lsyuf$5#tks3j4as9&x6jj9duo)")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DEBUG", "true").lower() == "true"
 
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = [host.strip() for host in os.getenv("ALLOWED_HOSTS", "*").split(",") if host.strip()]
 
 LOCALE_PATHS = [
     Path(__file__).resolve().parent.parent / "locale",
@@ -48,12 +48,19 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django_extensions",
+    "rest_framework",
+    "rest_framework.authtoken",
+    "adrf",
+    "drf_spectacular",
+    "corsheaders",
     "at_ontology.apps.ontology_model",
     "at_ontology.apps.ontology",
+    "at_ontology.apps.ontology_api.apps.OntologyApiConfig",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
@@ -159,3 +166,23 @@ STATIC_URL = "static/"
 # https://docs.djangoproject.com/en/4.0/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+CORS_ALLOW_ALL_ORIGINS = os.getenv("CORS_ALLOW_ALL_ORIGINS", "true").lower() == "true"
+CORS_ALLOWED_ORIGINS = [
+    origin.strip() for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()
+]
+
+REST_FRAMEWORK = {
+    "DEFAULT_SCHEMA_CLASS": "at_ontology.base_server.autoschema.AutoSchema",
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "at_ontology.utils.authentication.ATTokenAuthentication",
+    ],
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "AT Ontology API",
+    "DESCRIPTION": "API for ontology models and ontologies management",
+    "VERSION": "0.1.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": r"/api/",
+}

@@ -12,7 +12,6 @@ class AutoSchema(DRFSAutoSchema):
             serializer = self.get_response_serializers()
 
         if isinstance(serializer, dict) and serializer:
-            # extract likely main serializer from @extend_schema override
             serializer = {str(code): s for code, s in serializer.items()}
             serializer = serializer[min(serializer)]
 
@@ -22,12 +21,10 @@ class AutoSchema(DRFSAutoSchema):
             return False
         if hasattr(self.view, "action"):
             return self.view.action == "list" or self.view.action == "alist"
-        # list responses are "usually" only returned by GET
         if self.method != "GET":
             return False
         if isinstance(self.view, ListModelMixin):
             return True
-        # primary key/lookup variable in path is a strong indicator for retrieve
         if isinstance(self.view, GenericAPIView):
             lookup_url_kwarg = self.view.lookup_url_kwarg or self.view.lookup_field
             if lookup_url_kwarg in uritemplate.variables(self.path):
