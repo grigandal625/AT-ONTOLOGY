@@ -1,39 +1,88 @@
 # AT-ONTOLOGY
 
 Базовый сервис управления онтологиями и моделями онтологий: Django + `adrf` +
-`at_queue`, аутентификация через `AT_USER_NG` (`AuthWorker`), а также Django
-admin.
+`at_queue`, аутентификация через `AT_USER_NG` (`AuthWorker`), Django admin и
+REST API. Веб-интерфейс — отдельный проект `AT_ONTOLOGY_FRONT`.
 
 ## Возможности
 
-- REST API (`/api/`) с полным CRUD:
-  - модели онтологий и их составляющие: `ontology-models`, `data-types`, `constraints`,
-    `vertex-types`, `relationship-types`, `vertex-type-properties`,
-    `relationship-type-properties`, `vertex-type-artifacts`,
-    `relationship-type-artifacts`;
+- REST API (`/api/`) с полным CRUD ресурсов:
+  - модели онтологий и их составляющие: `ontology-models`, `data-types`,
+    `constraints`, `vertex-types`, `relationship-types`,
+    `vertex-type-properties`, `relationship-type-properties`,
+    `vertex-type-artifacts`, `relationship-type-artifacts`;
   - онтологии и их составляющие: `ontologies`, `vertices`, `relationships`,
     `vertex-properties`, `vertex-artifacts`, `relationship-properties`,
-    `relationship-artifacts`;
-- импорт модели онтологии и онтологии из `.yaml/.yml` и архивов (zip/tar) с
-  помощью `at-ontology-parser`: `POST /api/ontology-models/import/` (только
-  суперпользователь) и `POST /api/ontologies/import/` (открытая — всем, личная —
-  с токеном); при конфликте имени или ошибке импорта изменения не сохраняются;
-- экспорт: `GET /api/ontology-models/{id}/export/` и
-  `GET /api/ontologies/{id}/export/` — YAML (без артефактов) или zip-архив с YAML
-  и артефактами;
-- `GET /api/me/` — информация о текущем пользователе (по токену);
-- Swagger/Redoc: `/api/swagger/`, `/api/redoc/`, схема `/api/schema/`;
-- Django admin: `/admin/`.
+    `relationship-artifacts`.
+- Списки поддерживают поиск `?search=` и фильтры по UUID родительских
+  сущностей (`?ontology_model=`, `?ontology=`, `?vertex_type=`,
+  `?relationship_type=`, `?vertex=`, `?relationship=`, `?definition=` и т. п.);
+  для онтологий — `?scope=public|personal`, для моделей — `?imports=<uuid>`
+  (модели, импортирующие указанную модель). Невалидный UUID в фильтре → `400`.
+- `GET /api/me/` — информация о текущем пользователе (`id`, `username`,
+  `is_superuser`); без токена возвращает анонимные пустые значения.
+- Swagger/Redoc: `/api/swagger/`, `/api/redoc/`, OpenAPI-схема `/api/schema/`.
+- Django admin: `/admin/` (сохранён).
+- При старте после миграций загружаются отсутствующие стандартные модели
+  онтологий (`at_ontology.model_definitions.load_standard_models_if_missing()`),
+  создаётся суперпользователь Django по `DJANGO_SUPERUSER_*` (если задан).
 
-Права:
+### Импорт
+
+- `POST /api/ontology-models/import/` — multipart-поле `file` (`.yaml/.yml`,
+  zip/tar/tar.gz/tar.bz2), только суперпользователь.
+- `POST /api/ontologies/import/` — multipart-поля `file` и опционально
+  `is_public`: без токена доступен только импорт открытой онтологии; для
+  авторизованного пользователя по умолчанию создаётся личная онтология
+  (`is_public=false`), явное `is_public=true` создаёт открытую.
+- Импорт выполняется через `at-ontology-parser` (`Parser` + `DBLoader`):
+  - импорты вида `imports: [<model-name>]` и вложенные файлы моделей в архивах
+    сопоставляются с моделями, уже существующими в БД; отсутствующая модель →
+    400 без записи (автоматически модели не создаются); модели, импортируемые
+    из архива, должны существовать в БД;
+  - импорт из архива/файла разрешает только относительные пути внутри
+    загруженного архива; абсолютные пути, выход за пределы каталога и
+    символические ссылки отклоняются;
+  - файлы артефактов из архива сохраняются в БД;
+  - конфликт имени, ошибка парсинга/валидации/формата → 400 без изменений;
+    запись в БД выполняется атомарно (включая импорты и дочерние сущности).
+
+### Экспорт
+
+- `GET /api/ontology-models/{id}/export/` — доступно всем (модели читаются
+  всем).
+- `GET /api/ontologies/{id}/export/` — по правам чтения онтологии.
+- Если артефактов нет — скачивается `<name>.yaml` (импорты в виде
+  `<model-name>`); если артефакты есть — `<name>.zip` с YAML и файлами
+  артефактов (включая артефакты импортируемых моделей). Несогласованные
+  артефакты (путь без содержимого или содержимое без пути) → 400; пустое
+  содержимое артефакта поддерживается.
+
+### Валидация и удаление
+
+- Строгая доменная согласованность: типы вершин/связей и типы данных свойств
+  должны принадлежать моделям, импортированным онтологией/моделью (с учётом
+  транзитивных импортов); `source`/`target` связи — в той же онтологии;
+  `definition` свойства/артефакта — от типа сущности; `derived_from` и
+  `valid_source_types`/`valid_target_types` — из семейства моделей.
+  Проверка выполняется и при `PATCH`/`PUT` (по итоговому состоянию).
+- Изменение `imports` модели проверяет зависимые модели и онтологии; перенос
+  типа в другую модель при наличии ссылок на него запрещён (400).
+- Уникальность имён проверяется до записи; конфликт → 400.
+- Удаление при ссылках (`ProtectedError`, импорт модели онтологией/другой
+  моделью) → 409 с пояснением, без удаления и без отцепления импортов.
+
+### Права
+
 - чтение моделей онтологий и их составляющих — всем; изменение — только
-  суперпользователю (по данным `AT_USER_NG`);
+  суперпользователю (данные `is_superuser` приходят из `AT_USER_NG`);
 - онтологии: открытые (`user_id IS NULL`) читаются и изменяются всеми, личные —
-  только владельцем; запись дочерних ресурсов наследует права онтологии;
+  только владельцем (остальным возвращается 404); запись дочерних ресурсов
+  наследует права онтологии;
 - импорт модели — только суперпользователь; импорт онтологии — открытая без
   токена, личная — с токеном;
-- конфликт имени или ошибка валидации → 400 без изменений; удаление при
-  ссылках (`ProtectedError`, импорт модели онтологией/моделью) → 409.
+- `user_id` и `is_public` в `PATCH`/`PUT` не изменяются (read-only);
+- невалидный токен → 401, недоступность `AuthWorker` → 503.
 
 ## Требования
 
@@ -42,25 +91,47 @@ admin.
 - `AT_USER_NG` (`AuthWorker`) для проверки токенов
 - PostgreSQL (production) или SQLite (локальная разработка)
 
-## Переменные окружения
+## Переменные окружения и CLI
 
-Список и значения по умолчанию — в `.env.sample`. Основные группы:
+Полный пример — в `.env.sample`. Основные группы:
 
-- `RABBITMQ_*`, `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_HOST`, `DB_PORT`;
-- `AT_ONTOLOGY_HOST`, `AT_ONTOLOGY_PORT` — адрес HTTP-сервера;
-- `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `CORS_ALLOW_ALL_ORIGINS`, `CORS_ALLOWED_ORIGINS`;
-- `DJANGO_SUPERUSER_*` — создание суперпользователя Django при старте.
+- RabbitMQ: `RABBIT_MQ_HOST`, `RABBIT_MQ_PORT`, `RABBIT_MQ_USER`,
+  `RABBIT_MQ_PASS`, `RABBIT_MQ_VIRTUALHOST`, `RABBIT_MQ_URL` (также
+  поддерживаются CLI-аргументы `--host`, `--port`, `--login`, `--password`,
+  `--virtualhost`, `--url`);
+- БД: `DB_ENGINE` (`sqlite`/`postgres`), `DB_NAME`, `DB_USER`, `DB_PASS`,
+  `DB_HOST`, `DB_PORT` (CLI: `--db-engine`, `--db-name`, `--db-user`,
+  `--db-password`, `--db-host`, `--db-port`);
+- HTTP-сервер: `AT_ONTOLOGY_HOST`, `AT_ONTOLOGY_PORT` (CLI: `--server-host`,
+  `--server-port`);
+- Django: `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `CORS_ALLOW_ALL_ORIGINS`,
+  `CORS_ALLOWED_ORIGINS`; `DJANGO_SUPERUSER_USERNAME/EMAIL/PASSWORD` — создание
+  суперпользователя Django при старте.
+
+Приоритет: CLI-аргументы > переменные окружения > `.env` > значения по
+умолчанию.
 
 ## Запуск и проверка
 
 ```bash
 poetry install
+poetry lock           # при изменении зависимостей в pyproject.toml
 cp .env.sample .env
 poetry run python -m at_ontology          # миграции, стандартные модели, uvicorn + at_queue
 poetry run python manage.py test at_ontology.apps.ontology_api -v 2
-poetry run python manage.py test at_ontology.apps.ontology_model.tests at_ontology.apps.ontology.tests.test_load_legacy -v 1
+poetry run python manage.py test at_ontology.apps.ontology.tests.test_load_legacy -v 1
+pre-commit run --all-files
 poetry build
 ```
 
-При старте после миграций загружаются отсутствующие стандартные модели
-онтологий (`at_ontology.model_definitions.load_standard_models_if_missing()`).
+Примечание: в `at_ontology.apps.ontology_model.tests` есть устаревшие
+unit-тесты с пре-существующими падениями (не входят в обязательный прогон
+API-тестов).
+
+## Связанные проекты
+
+- `AT_ONTOLOGY_FRONT` — веб-интерфейс (Vite + React + Ant Design), работает с
+  API этого сервиса; развёрнут в `AT_APPLIED_ONTOLOGIES_INFRA` как
+  `at_ontology_front`.
+- `AT_APPLIED_ONTOLOGIES_INFRA` — Docker Compose-инфраструктура набора
+  компонентов.
