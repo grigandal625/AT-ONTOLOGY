@@ -35,6 +35,8 @@ from at_ontology.apps.ontology_api.export_service import export_ontology_model_s
 from at_ontology.apps.ontology_api.export_service import export_ontology_sync
 from at_ontology.apps.ontology_api.import_service import import_model_upload
 from at_ontology.apps.ontology_api.import_service import import_ontology_upload
+from at_ontology.apps.ontology_api.permissions import check_ontology_write
+from at_ontology.apps.ontology_api.permissions import get_accessible_ontology
 from at_ontology.apps.ontology_api.permissions import ontologies_queryset_for_user
 from at_ontology.apps.ontology_api.permissions import require_superuser
 from at_ontology.apps.ontology_api.serializers import ConstraintSerializer
@@ -391,6 +393,35 @@ class RelationshipViewSet(OntologyChildViewSet):
         if params.get("search"):
             qs = _apply_search(qs, params["search"])
         return qs
+
+    @action(methods=["delete"], detail=False, url_path="delete-by-type")
+    async def delete_by_type(self, request):
+        raw_ontology = request.query_params.get("ontology")
+        raw_type = request.query_params.get("type")
+        if not raw_ontology or not raw_type:
+            raise ValidationError(
+                {"detail": "Параметры ontology и type обязательны"}
+            )
+        try:
+            ontology_id = UUID(str(raw_ontology))
+            relationship_type_id = UUID(str(raw_type))
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise ValidationError({"detail": "Некорректный UUID"}) from exc
+        user_id = get_user_id(request)
+        ontology = await get_accessible_ontology(ontology_id, user_id)
+        await check_ontology_write(ontology, user_id)
+        queryset = Relationship.objects.filter(
+            ontology_id=ontology.id, type_id=relationship_type_id
+        )
+        deleted = await queryset.acount()
+        await queryset.adelete()
+        return Response(
+            {
+                "ontology": str(ontology.id),
+                "type": str(relationship_type_id),
+                "deleted": deleted,
+            }
+        )
 
 
 class VertexPropertyViewSet(OntologyChildViewSet):
