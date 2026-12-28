@@ -19,6 +19,14 @@ REST API. Веб-интерфейс — отдельный проект `AT_ONTO
   `?relationship_type=`, `?vertex=`, `?relationship=`, `?definition=` и т. п.);
   для онтологий — `?scope=public|personal`, для моделей — `?imports=<uuid>`
   (модели, импортирующие указанную модель). Невалидный UUID в фильтре → `400`.
+  Для `data-types`, `vertex-types`, `relationship-types`:
+  - `?ontology=<uuid>` — сущности всех моделей семейства импортов онтологии
+    (транзитивно); несуществующая/недоступная онтология → `404`;
+  - `?ontology_model=<uuid>&include_imports=true` — сущности модели и её
+    транзитивных импортов (без `ontology_model` или при некорректном значении
+    `include_imports` → `400`).
+  Импорты моделей направленные: `OntologyModel.imports` содержит только
+  импортируемые модели (`symmetrical=False`).
   Для связей `?search=` дополнительно ищет по именам/названиям исходной и целевой
   вершин (`source__name/label`, `target__name/label`); ответ списка связей
   содержит read-only поля `source_name`, `source_label`, `target_name`,

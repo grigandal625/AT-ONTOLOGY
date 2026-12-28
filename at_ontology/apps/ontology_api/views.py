@@ -22,6 +22,8 @@ from at_ontology.apps.ontology.models import RelationshipPropertyAssignment
 from at_ontology.apps.ontology.models import Vertex
 from at_ontology.apps.ontology.models import VertexArtifactAssignment
 from at_ontology.apps.ontology.models import VertexPropertyAssignment
+from at_ontology.apps.ontology_model.family import model_family_ids
+from at_ontology.apps.ontology_model.family import ontology_model_ids
 from at_ontology.apps.ontology_model.models import ConstraintDefinition
 from at_ontology.apps.ontology_model.models import DataType
 from at_ontology.apps.ontology_model.models import OntologyModel
@@ -77,6 +79,54 @@ def _filter_by_uuid(qs, params, param_name: str, field_name: str | None = None):
     except (ValueError, AttributeError, TypeError) as exc:
         raise ValidationError({param_name: "Некорректный UUID"}) from exc
     return qs.filter(**{field_name or f"{param_name}_id": value})
+
+
+_TRUE_VALUES = {"1", "true", "yes"}
+_FALSE_VALUES = {"0", "false", "no"}
+
+
+async def _apply_model_family_filters(qs, request, params):
+    raw_ontology_model = params.get("ontology_model")
+    raw_include_imports = params.get("include_imports")
+    include_imports = False
+    if raw_include_imports not in (None, ""):
+        normalized = str(raw_include_imports).strip().lower()
+        if normalized in _TRUE_VALUES:
+            include_imports = True
+        elif normalized in _FALSE_VALUES:
+            include_imports = False
+        else:
+            raise ValidationError({"include_imports": "Ожидается логическое значение"})
+    if include_imports and not raw_ontology_model:
+        raise ValidationError(
+            {"include_imports": "Параметр требует ontology_model"}
+        )
+
+    if raw_ontology_model:
+        try:
+            model_id = UUID(str(raw_ontology_model))
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise ValidationError({"ontology_model": "Некорректный UUID"}) from exc
+        if include_imports:
+            qs = qs.filter(
+                ontology_model_id__in=await model_family_ids(model_id)
+            )
+        else:
+            qs = qs.filter(ontology_model_id=model_id)
+
+    raw_ontology = params.get("ontology")
+    if raw_ontology:
+        try:
+            ontology_id = UUID(str(raw_ontology))
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise ValidationError({"ontology": "Некорректный UUID"}) from exc
+        ontology = await get_accessible_ontology(
+            ontology_id, get_user_id(request)
+        )
+        qs = qs.filter(
+            ontology_model_id__in=await ontology_model_ids(ontology.id)
+        )
+    return qs
 
 
 class MeView(GenericAPIView):
@@ -179,7 +229,7 @@ class DataTypeViewSet(ModelAdminViewSet):
     async def aget_queryset(self):
         qs = super().get_queryset()
         params = self.request.query_params
-        qs = _filter_by_uuid(qs, params, "ontology_model", "ontology_model_id")
+        qs = await _apply_model_family_filters(qs, self.request, params)
         if params.get("search"):
             qs = _apply_search(qs, params["search"])
         return qs
@@ -192,7 +242,7 @@ class VertexTypeViewSet(ModelAdminViewSet):
     async def aget_queryset(self):
         qs = super().get_queryset()
         params = self.request.query_params
-        qs = _filter_by_uuid(qs, params, "ontology_model", "ontology_model_id")
+        qs = await _apply_model_family_filters(qs, self.request, params)
         qs = _filter_by_uuid(qs, params, "derived_from", "derived_from_id")
         if params.get("search"):
             qs = _apply_search(qs, params["search"])
@@ -211,7 +261,7 @@ class RelationshipTypeViewSet(ModelAdminViewSet):
     async def aget_queryset(self):
         qs = super().get_queryset()
         params = self.request.query_params
-        qs = _filter_by_uuid(qs, params, "ontology_model", "ontology_model_id")
+        qs = await _apply_model_family_filters(qs, self.request, params)
         qs = _filter_by_uuid(qs, params, "derived_from", "derived_from_id")
         if params.get("search"):
             qs = _apply_search(qs, params["search"])
