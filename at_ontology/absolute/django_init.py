@@ -1,5 +1,6 @@
 import logging
 import os
+import sys
 
 import django
 import dotenv
@@ -12,7 +13,7 @@ dotenv.load_dotenv(".env")
 
 logger = logging.getLogger(__name__)
 
-args = get_args()
+args = {} if len(sys.argv) > 1 and sys.argv[1] == "call_command" else get_args()
 for arg_name, arg_value in args.items():
     env_arg_name = ARGS_TO_ENV_MAPPING.get(arg_name)
     if env_arg_name and arg_value:

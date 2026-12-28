@@ -135,6 +135,8 @@ poetry install
 poetry lock           # при изменении зависимостей в pyproject.toml
 cp .env.sample .env
 poetry run python -m at_ontology          # миграции, стандартные модели, uvicorn + at_queue
+poetry run python -m at_ontology call_command <command> [args]   # Django management-команда без запуска сервера
+poetry run python -m at_ontology call_command load_ontology_model --file <path>
 poetry run python manage.py test at_ontology.apps.ontology_api -v 2
 poetry run python manage.py test at_ontology.apps.ontology.tests.test_load_legacy -v 1
 pre-commit run --all-files

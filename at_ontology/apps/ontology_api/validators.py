@@ -5,6 +5,9 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import ValidationError
 
 from at_ontology.apps.ontology.models import Ontology
+from at_ontology.apps.ontology_model.family import model_family_ids
+from at_ontology.apps.ontology_model.family import model_importer_family_ids
+from at_ontology.apps.ontology_model.family import ontology_model_ids
 from at_ontology.apps.ontology_model.models import DataType
 from at_ontology.apps.ontology_model.models import OntologyModel
 from at_ontology.apps.ontology_model.models import RelationshipType
@@ -45,18 +48,6 @@ async def _family_ids(model_id: UUID, override: dict[UUID, set[UUID]] | None = N
                     next_frontier.add(imported_id)
         frontier = next_frontier
     return visited
-
-
-async def model_family_ids(model_id: UUID) -> set[UUID]:
-    return await _family_ids(model_id)
-
-
-async def ontology_model_ids(ontology_id: UUID) -> set[UUID]:
-    model_ids: set[UUID] = set()
-    async for imported_id in Ontology.objects.filter(pk=ontology_id).values_list("imports__id", flat=True):
-        if imported_id is not None:
-            model_ids |= await model_family_ids(imported_id)
-    return model_ids
 
 
 async def ensure_unique_name(model_cls, name: str, *, exclude_pk=None, **filters) -> None:
@@ -137,27 +128,16 @@ async def _validate_model_against_family(model_id: UUID, family: set[UUID]) -> N
 
 async def validate_model_imports_change(model: OntologyModel, import_ids: set[UUID]) -> None:
     import_ids = set(import_ids)
-    old_family = await model_family_ids(model.id)
-    all_ids = set(old_family) | import_ids
-    old_map = await _load_imports_map(all_ids)
-
+    affected_model_ids = await model_importer_family_ids(model.id)
     override = {model.id: set(import_ids)}
-    for other_id, imports in old_map.items():
-        if other_id == model.id:
-            continue
-        new_imports = set(imports)
-        new_imports.discard(model.id)
-        if other_id in import_ids:
-            new_imports.add(model.id)
-        override[other_id] = new_imports
 
-    for model_id in all_ids:
+    for model_id in affected_model_ids:
         family = await _family_ids(model_id, override)
         await _validate_model_against_family(model_id, family)
 
     from at_ontology.apps.ontology.models import Ontology
 
-    async for ontology in Ontology.objects.filter(imports__id__in=all_ids).distinct():
+    async for ontology in Ontology.objects.filter(imports__id__in=affected_model_ids).distinct():
         family: set[UUID] = set()
         async for imported_id in Ontology.objects.filter(pk=ontology.pk).values_list("imports__id", flat=True):
             if imported_id is not None:

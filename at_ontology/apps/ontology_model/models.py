@@ -304,6 +304,7 @@ class OntologyModel(OntologyEntity):
     imports = models.ManyToManyField(
         "self",
         related_name="ontology_model_importers",
+        symmetrical=False,
         blank=True,
         verbose_name=_("imports"),
     )

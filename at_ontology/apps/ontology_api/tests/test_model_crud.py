@@ -280,7 +280,8 @@ class ModelCRUDAPITestCase(TestCase):
                 f"/api/ontology-models/{self.base_model.id}/", **self._auth_headers()
             )
         assert response.status_code == 409
-        assert self.base_model.imports.exists()
+        assert self.applied_model.imports.filter(pk=self.base_model.pk).exists()
+        assert not self.base_model.imports.filter(pk=self.applied_model.pk).exists()
 
         # model imported by ontology
         model = self._create_model_via_api(name="ontology-used-model")
