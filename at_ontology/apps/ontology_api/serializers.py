@@ -571,6 +571,30 @@ class RelationshipSerializer(ValidatedModelSerializer):
     type = PrimaryKeyRelatedField(queryset=RelationshipType.objects.all(), required=True)
     source = PrimaryKeyRelatedField(queryset=Vertex.objects.all(), required=True)
     target = PrimaryKeyRelatedField(queryset=Vertex.objects.all(), required=True)
+    source_name = fields.SerializerMethodField()
+    source_label = fields.SerializerMethodField()
+    target_name = fields.SerializerMethodField()
+    target_label = fields.SerializerMethodField()
+
+    async def _related_attr(self, obj, relation_name: str, attr: str):
+        related = obj._state.fields_cache.get(relation_name)
+        if related is None:
+            model = Relationship._meta.get_field(relation_name).related_model
+            related = await model.objects.aget(pk=getattr(obj, f"{relation_name}_id"))
+            obj._state.fields_cache[relation_name] = related
+        return getattr(related, attr)
+
+    async def get_source_name(self, obj) -> str:
+        return await self._related_attr(obj, "source", "name")
+
+    async def get_source_label(self, obj) -> str | None:
+        return await self._related_attr(obj, "source", "label")
+
+    async def get_target_name(self, obj) -> str:
+        return await self._related_attr(obj, "target", "name")
+
+    async def get_target_label(self, obj) -> str | None:
+        return await self._related_attr(obj, "target", "label")
 
     class Meta:
         model = Relationship
@@ -583,6 +607,10 @@ class RelationshipSerializer(ValidatedModelSerializer):
             "type",
             "source",
             "target",
+            "source_name",
+            "source_label",
+            "target_name",
+            "target_label",
             "metadata",
         )
         validators = []

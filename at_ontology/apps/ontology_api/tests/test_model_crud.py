@@ -56,7 +56,7 @@ class ModelCRUDAPITestCase(TestCase):
     def test_model_crud_read_and_superuser_write(self):
         response = self.client.get("/api/ontology-models/")
         assert response.status_code == 200
-        names = {item["name"] for item in response.json()}
+        names = {item["name"] for item in response.json()["results"]}
         assert {"base-test-model", "applied-test-model"} <= names
 
         payload = {"name": "anon-model"}
@@ -66,7 +66,7 @@ class ModelCRUDAPITestCase(TestCase):
                 "/api/ontology-models/", payload, format="json", **self._auth_headers()
             )
         assert response.status_code == 403
-        assert not self.client.get("/api/ontology-models/").json() or True
+        assert not self.client.get("/api/ontology-models/").json()["results"] or True
 
         created = self._create_model_via_api()
         model_id = created["id"]
@@ -145,7 +145,7 @@ class ModelCRUDAPITestCase(TestCase):
         assert response.status_code == 200 and response.json()["label"] == "Узел 2"
 
         response = self.client.get("/api/constraints/", {"data_type": data_type["id"]})
-        assert response.status_code == 200 and [item["id"] for item in response.json()] == [constraint["id"]]
+        assert response.status_code == 200 and [item["id"] for item in response.json()["results"]] == [constraint["id"]]
 
         with auth_as(7, is_superuser=True):
             response = self.client.delete(
@@ -397,7 +397,7 @@ class ModelCRUDAPITestCase(TestCase):
         # search filter
         response = self.client.get("/api/ontology-models/", {"search": "patch"})
         assert response.status_code == 200
-        assert [item["name"] for item in response.json()] == ["patch-model"]
+        assert [item["name"] for item in response.json()["results"]] == ["patch-model"]
 
 
 class ModelComponentsCRUDAPITestCase(TestCase):
@@ -462,7 +462,7 @@ class ModelComponentsCRUDAPITestCase(TestCase):
             "/api/vertex-type-properties/", {"vertex_type": str(self.applied_vertex_type.id)}
         )
         assert response.status_code == 200
-        assert prop["id"] in [item["id"] for item in response.json()]
+        assert prop["id"] in [item["id"] for item in response.json()["results"]]
 
         # partial PATCH with only label keeps JSON/list field intact
         with self._as_superuser():
@@ -527,7 +527,7 @@ class ModelComponentsCRUDAPITestCase(TestCase):
             {"relationship_type": str(self.applied_relationship_type.id)},
         )
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()] == [prop["id"]]
+        assert [item["id"] for item in response.json()["results"]] == [prop["id"]]
 
         with self._as_superuser():
             response = self.client.post(
@@ -575,7 +575,7 @@ class ModelComponentsCRUDAPITestCase(TestCase):
             "/api/vertex-type-artifacts/", {"vertex_type": str(self.applied_vertex_type.id)}
         )
         assert response.status_code == 200
-        assert artifact["id"] in [item["id"] for item in response.json()]
+        assert artifact["id"] in [item["id"] for item in response.json()["results"]]
 
         # invalid base64
         with self._as_superuser():
@@ -637,7 +637,7 @@ class ModelComponentsCRUDAPITestCase(TestCase):
             {"relationship_type": str(self.applied_relationship_type.id)},
         )
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()] == [rel_artifact["id"]]
+        assert [item["id"] for item in response.json()["results"]] == [rel_artifact["id"]]
 
         # write by normal user is forbidden
         with auth_as(42, is_superuser=False):

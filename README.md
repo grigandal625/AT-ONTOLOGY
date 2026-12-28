@@ -19,6 +19,15 @@ REST API. Веб-интерфейс — отдельный проект `AT_ONTO
   `?relationship_type=`, `?vertex=`, `?relationship=`, `?definition=` и т. п.);
   для онтологий — `?scope=public|personal`, для моделей — `?imports=<uuid>`
   (модели, импортирующие указанную модель). Невалидный UUID в фильтре → `400`.
+  Для связей `?search=` дополнительно ищет по именам/названиям исходной и целевой
+  вершин (`source__name/label`, `target__name/label`); ответ списка связей
+  содержит read-only поля `source_name`, `source_label`, `target_name`,
+  `target_label`.
+- Все списочные эндпоинты (`GET /api/<resource>/`) постраничны: параметры
+  `?page=` (с 1) и `?page_size=` (по умолчанию 50, максимум 1000), ответ —
+  `{"count", "next", "previous", "results"}`; невалидная/несуществующая
+  страница → `404`; порядок сортировки детерминирован. Детальные эндпоинты,
+  `GET /api/me/`, `import`/`export`/`delete-by-type` контракт не меняют.
 - `GET /api/me/` — информация о текущем пользователе (`id`, `username`,
   `is_superuser`); без токена возвращает анонимные пустые значения.
 - Swagger/Redoc: `/api/swagger/`, `/api/redoc/`, OpenAPI-схема `/api/schema/`.
@@ -75,6 +84,10 @@ REST API. Веб-интерфейс — отдельный проект `AT_ONTO
   `DELETE /api/relationships/delete-by-type/?ontology=<uuid>&type=<uuid>` —
   доступно по правам записи онтологии; каскадно удаляет свойства и артефакты
   связей; ответ `{"ontology", "type", "deleted"}` с числом удалённых связей.
+- Количество связей по типам в онтологии:
+  `GET /api/relationships/type-counts/?ontology=<uuid>` —
+  ответ `[{"type": "<uuid>", "count": N}]` (по убыванию `count`, затем `type`);
+  отсутствующий/некорректный `ontology` → `400`, недоступная онтология → `404`.
 
 ### Права
 

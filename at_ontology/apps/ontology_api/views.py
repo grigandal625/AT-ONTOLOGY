@@ -4,6 +4,7 @@ from uuid import UUID
 from adrf import viewsets
 from adrf.generics import GenericAPIView
 from asgiref.sync import sync_to_async
+from django.db.models import Count
 from django.db.models import ProtectedError
 from django.db.models import Q
 from django.http import FileResponse
@@ -124,7 +125,7 @@ class ModelAdminViewSet(FileResponseMixin, viewsets.ModelViewSet, ComponentMixin
 
 
 class OntologyModelViewSet(ModelAdminViewSet):
-    queryset = OntologyModel.objects.all().order_by("name").prefetch_related("imports")
+    queryset = OntologyModel.objects.all().order_by("name", "id").prefetch_related("imports")
     serializer_class = OntologyModelSerializer
 
     async def aget_queryset(self):
@@ -172,7 +173,7 @@ class OntologyModelViewSet(ModelAdminViewSet):
 
 
 class DataTypeViewSet(ModelAdminViewSet):
-    queryset = DataType.objects.all().order_by("name").select_related("ontology_model", "derived_from")
+    queryset = DataType.objects.all().order_by("name", "id").select_related("ontology_model", "derived_from")
     serializer_class = DataTypeSerializer
 
     async def aget_queryset(self):
@@ -185,7 +186,7 @@ class DataTypeViewSet(ModelAdminViewSet):
 
 
 class VertexTypeViewSet(ModelAdminViewSet):
-    queryset = VertexType.objects.all().order_by("name").select_related("ontology_model", "derived_from")
+    queryset = VertexType.objects.all().order_by("name", "id").select_related("ontology_model", "derived_from")
     serializer_class = VertexTypeSerializer
 
     async def aget_queryset(self):
@@ -201,7 +202,7 @@ class VertexTypeViewSet(ModelAdminViewSet):
 class RelationshipTypeViewSet(ModelAdminViewSet):
     queryset = (
         RelationshipType.objects.all()
-        .order_by("name")
+        .order_by("name", "id")
         .select_related("ontology_model", "derived_from")
         .prefetch_related("valid_source_types", "valid_target_types")
     )
@@ -218,7 +219,7 @@ class RelationshipTypeViewSet(ModelAdminViewSet):
 
 
 class ConstraintViewSet(ModelAdminViewSet):
-    queryset = ConstraintDefinition.objects.all().order_by("name").select_related("data_type")
+    queryset = ConstraintDefinition.objects.all().order_by("name", "id").select_related("data_type")
     serializer_class = ConstraintSerializer
 
     async def aget_queryset(self):
@@ -228,7 +229,7 @@ class ConstraintViewSet(ModelAdminViewSet):
 
 
 class VertexTypePropertyViewSet(ModelAdminViewSet):
-    queryset = VertexTypePropertyDefinition.objects.all().order_by("name").select_related("vertex_type", "type")
+    queryset = VertexTypePropertyDefinition.objects.all().order_by("name", "id").select_related("vertex_type", "type")
     serializer_class = VertexTypePropertySerializer
 
     async def aget_queryset(self):
@@ -244,7 +245,7 @@ class VertexTypePropertyViewSet(ModelAdminViewSet):
 class RelationshipTypePropertyViewSet(ModelAdminViewSet):
     queryset = (
         RelationshipTypePropertyDefinition.objects.all()
-        .order_by("name")
+        .order_by("name", "id")
         .select_related("relationship_type", "type")
     )
     serializer_class = RelationshipTypePropertySerializer
@@ -260,7 +261,7 @@ class RelationshipTypePropertyViewSet(ModelAdminViewSet):
 
 
 class VertexTypeArtifactViewSet(ModelAdminViewSet):
-    queryset = VertexTypeArtifactDefinition.objects.all().order_by("name").select_related("vertex_type")
+    queryset = VertexTypeArtifactDefinition.objects.all().order_by("name", "id").select_related("vertex_type")
     serializer_class = VertexTypeArtifactSerializer
 
     async def aget_queryset(self):
@@ -274,7 +275,7 @@ class VertexTypeArtifactViewSet(ModelAdminViewSet):
 
 class RelationshipTypeArtifactViewSet(ModelAdminViewSet):
     queryset = (
-        RelationshipTypeArtifactDefinition.objects.all().order_by("name").select_related("relationship_type")
+        RelationshipTypeArtifactDefinition.objects.all().order_by("name", "id").select_related("relationship_type")
     )
     serializer_class = RelationshipTypeArtifactSerializer
 
@@ -298,7 +299,7 @@ class OntologyViewSet(FileResponseMixin, viewsets.ModelViewSet, ComponentMixin):
         qs = (
             Ontology.objects.filter(ontologies_queryset_for_user(user_id))
             .prefetch_related("imports")
-            .order_by("name")
+            .order_by("name", "id")
         )
         params = self.request.query_params
         scope = params.get("scope")
@@ -358,7 +359,7 @@ class OntologyChildViewSet(viewsets.ModelViewSet, ComponentMixin):
 
 
 class VertexViewSet(OntologyChildViewSet):
-    queryset = Vertex.objects.all().order_by("name").select_related("ontology", "type")
+    queryset = Vertex.objects.all().order_by("name", "id").select_related("ontology", "type")
     serializer_class = VertexSerializer
 
     async def aget_queryset(self):
@@ -376,7 +377,7 @@ class VertexViewSet(OntologyChildViewSet):
 class RelationshipViewSet(OntologyChildViewSet):
     queryset = (
         Relationship.objects.all()
-        .order_by("name")
+        .order_by("name", "id")
         .select_related("ontology", "type", "source", "target")
     )
     serializer_class = RelationshipSerializer
@@ -391,8 +392,39 @@ class RelationshipViewSet(OntologyChildViewSet):
         qs = _filter_by_uuid(qs, params, "source", "source_id")
         qs = _filter_by_uuid(qs, params, "target", "target_id")
         if params.get("search"):
-            qs = _apply_search(qs, params["search"])
+            search = params["search"]
+            qs = qs.filter(
+                Q(name__icontains=search)
+                | Q(label__icontains=search)
+                | Q(description__icontains=search)
+                | Q(source__name__icontains=search)
+                | Q(source__label__icontains=search)
+                | Q(target__name__icontains=search)
+                | Q(target__label__icontains=search)
+            )
         return qs
+
+    @action(methods=["get"], detail=False, url_path="type-counts")
+    async def type_counts(self, request):
+        raw_ontology = request.query_params.get("ontology")
+        if not raw_ontology:
+            raise ValidationError({"detail": "Параметр ontology обязателен"})
+        try:
+            ontology_id = UUID(str(raw_ontology))
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise ValidationError({"detail": "Некорректный UUID"}) from exc
+        user_id = get_user_id(request)
+        await get_accessible_ontology(ontology_id, user_id)
+        queryset = (
+            Relationship.objects.filter(ontology_id=ontology_id)
+            .values("type")
+            .annotate(count=Count("id"))
+            .order_by("-count", "type")
+        )
+        counts = []
+        async for row in queryset:
+            counts.append({"type": str(row["type"]), "count": row["count"]})
+        return Response(counts)
 
     @action(methods=["delete"], detail=False, url_path="delete-by-type")
     async def delete_by_type(self, request):
@@ -428,6 +460,7 @@ class VertexPropertyViewSet(OntologyChildViewSet):
     queryset = (
         VertexPropertyAssignment.objects.all()
         .select_related("vertex__ontology", "definition")
+        .order_by("id")
     )
     serializer_class = VertexPropertySerializer
 
@@ -442,7 +475,11 @@ class VertexPropertyViewSet(OntologyChildViewSet):
 
 
 class VertexArtifactViewSet(OntologyChildViewSet):
-    queryset = VertexArtifactAssignment.objects.all().select_related("vertex__ontology", "definition")
+    queryset = (
+        VertexArtifactAssignment.objects.all()
+        .select_related("vertex__ontology", "definition")
+        .order_by("id")
+    )
     serializer_class = VertexArtifactSerializer
 
     async def aget_queryset(self):
@@ -459,6 +496,7 @@ class RelationshipPropertyViewSet(OntologyChildViewSet):
     queryset = (
         RelationshipPropertyAssignment.objects.all()
         .select_related("relationship__ontology", "definition")
+        .order_by("id")
     )
     serializer_class = RelationshipPropertySerializer
 
@@ -473,8 +511,10 @@ class RelationshipPropertyViewSet(OntologyChildViewSet):
 
 
 class RelationshipArtifactViewSet(OntologyChildViewSet):
-    queryset = RelationshipArtifactAssignment.objects.all().select_related(
-        "relationship__ontology", "definition"
+    queryset = (
+        RelationshipArtifactAssignment.objects.all()
+        .select_related("relationship__ontology", "definition")
+        .order_by("id")
     )
     serializer_class = RelationshipArtifactSerializer
 

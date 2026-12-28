@@ -177,6 +177,8 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "at_ontology.utils.authentication.ATTokenAuthentication",
     ],
+    "DEFAULT_PAGINATION_CLASS": "at_ontology.apps.ontology_api.pagination.StandardPageNumberPagination",
+    "PAGE_SIZE": 50,
 }
 
 SPECTACULAR_SETTINGS = {

@@ -46,32 +46,32 @@ class OntologyCRUDAPITestCase(TestCase):
 
         response = self.client.get("/api/ontologies/")
         assert response.status_code == 200
-        public_ids = [item["id"] for item in response.json()]
+        public_ids = [item["id"] for item in response.json()["results"]]
         assert public["id"] in public_ids
         assert personal["id"] not in public_ids
 
         response = self.client.get("/api/ontologies/", {"scope": "public"})
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()] == [public["id"]]
+        assert [item["id"] for item in response.json()["results"]] == [public["id"]]
 
         response = self.client.get("/api/ontologies/", {"scope": "personal"})
-        assert response.status_code == 200 and response.json() == []
+        assert response.status_code == 200 and response.json()["results"] == []
 
         with auth_as(42):
             response = self.client.get("/api/ontologies/", **self._headers())
             assert response.status_code == 200
-            ids = [item["id"] for item in response.json()]
+            ids = [item["id"] for item in response.json()["results"]]
             assert public["id"] in ids and personal["id"] in ids
 
             response = self.client.get(
                 "/api/ontologies/", {"scope": "personal"}, **self._headers()
             )
             assert response.status_code == 200
-            assert [item["id"] for item in response.json()] == [personal["id"]]
+            assert [item["id"] for item in response.json()["results"]] == [personal["id"]]
 
         with auth_as(7):
             response = self.client.get("/api/ontologies/", **self._headers())
-            assert personal["id"] not in [item["id"] for item in response.json()]
+            assert personal["id"] not in [item["id"] for item in response.json()["results"]]
 
         # detail access
         assert self.client.get(f"/api/ontologies/{personal['id']}/").status_code == 404
@@ -367,13 +367,13 @@ class OntologyChildrenCRUDAPITestCase(TestCase):
         own_id = response.json()["id"]
 
         response = self.client.get("/api/vertices/", {"ontology": personal["id"]})
-        assert response.status_code == 200 and response.json() == []
+        assert response.status_code == 200 and response.json()["results"] == []
         with auth_as(42):
             response = self.client.get(
                 "/api/vertices/", {"ontology": personal["id"]}, **self._headers()
             )
             assert response.status_code == 200
-            assert [item["id"] for item in response.json()] == [own_id]
+            assert [item["id"] for item in response.json()["results"]] == [own_id]
 
         # public vertex patch/delete by anonymous
         response = self.client.patch(
@@ -413,7 +413,7 @@ class OntologyChildrenCRUDAPITestCase(TestCase):
             {"ontology": ontology["id"], "type": str(self.base_link.id), "source": v1["id"]},
         )
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()] == [relationship["id"]]
+        assert [item["id"] for item in response.json()["results"]] == [relationship["id"]]
 
         # duplicate name
         response = self.client.post("/api/relationships/", payload, format="json")
@@ -475,10 +475,10 @@ class OntologyChildrenCRUDAPITestCase(TestCase):
 
         response = self.client.get("/api/vertex-properties/", {"vertex": v_id})
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()] == [prop["id"]]
+        assert [item["id"] for item in response.json()["results"]] == [prop["id"]]
         response = self.client.get("/api/vertex-artifacts/", {"vertex": v_id})
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()] == [artifact["id"]]
+        assert [item["id"] for item in response.json()["results"]] == [artifact["id"]]
 
         # cannot change vertex type while assignments exist
         response = self.client.patch(
@@ -582,10 +582,10 @@ class OntologyChildrenCRUDAPITestCase(TestCase):
 
         response = self.client.get("/api/relationship-properties/", {"relationship": rel_id})
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()] == [rel_prop["id"]]
+        assert [item["id"] for item in response.json()["results"]] == [rel_prop["id"]]
         response = self.client.get("/api/relationship-artifacts/", {"relationship": rel_id})
         assert response.status_code == 200
-        assert [item["id"] for item in response.json()] == [rel_artifact["id"]]
+        assert [item["id"] for item in response.json()["results"]] == [rel_artifact["id"]]
 
         assert (
             self.client.delete(f"/api/relationship-properties/{rel_prop['id']}/").status_code
