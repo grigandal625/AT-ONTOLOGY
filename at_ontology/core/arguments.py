@@ -1,8 +1,17 @@
 import argparse
 import os
+import sys
 
 
-def get_args() -> dict:
+def get_call_command_index(argv: list[str] | None = None) -> int | None:
+    argv = sys.argv if argv is None else argv
+    for index, value in enumerate(argv[1:], start=1):
+        if value == "call_command":
+            return index
+    return None
+
+
+def get_args(argv: list[str] | None = None) -> dict:
     # Argument parser setup
     parser = argparse.ArgumentParser(prog="at-ontology", description="Base server for at-ontology")
     parser.add_argument(
@@ -135,7 +144,7 @@ def get_args() -> dict:
         type=int,
     )
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     res = vars(args)
     return res
 
