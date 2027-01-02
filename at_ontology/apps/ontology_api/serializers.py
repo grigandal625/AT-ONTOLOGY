@@ -14,7 +14,8 @@ from at_ontology.apps.ontology_api.fields import AsyncUUIDField
 from at_ontology.apps.ontology_api.validators import ensure_unique_name
 from at_ontology.apps.ontology_api.validators import model_family_ids
 from at_ontology.apps.ontology_api.validators import validate_constraint_data_value
-from at_ontology.apps.ontology_api.validators import validate_model_imports_change
+from at_ontology.apps.ontology_api.imports_cascade import apply_model_imports_cascade
+from at_ontology.apps.ontology_api.imports_cascade import apply_ontology_imports_cascade
 
 
 class ValidatedModelSerializer(serializers.ModelSerializer):
@@ -44,9 +45,17 @@ class OntologyModelSerializer(ValidatedModelSerializer):
     async def _validate(self, attrs, instance):
         name = attrs.get("name", instance.name if instance else None)
         await ensure_unique_name(OntologyModel, name, exclude_pk=instance.pk if instance else None)
-        if instance is not None and "imports" in attrs:
-            import_ids = {model.id for model in attrs["imports"]}
-            await validate_model_imports_change(instance, import_ids)
+
+    async def aupdate(self, instance, validated_data):
+        await self._validate(validated_data, instance)
+        import_ids = None
+        if "imports" in validated_data:
+            import_ids = [model.id for model in validated_data.pop("imports")]
+        data = dict(validated_data)
+        pk = await sync_to_async(_update_model_atomic, thread_sensitive=True)(
+            instance.pk, data, import_ids
+        )
+        return await OntologyModel.objects.prefetch_related("imports").aget(pk=pk)
 
 
 class DataTypeSerializer(ValidatedModelSerializer):
@@ -399,11 +408,24 @@ from django.db import IntegrityError
 from rest_framework.exceptions import NotAuthenticated
 
 from at_ontology.apps.ontology.models import Ontology
-from at_ontology.apps.ontology_api.validators import validate_ontology_imports_change
 
 
 def _set_ontology_imports_sync(ontology: Ontology, import_ids: list) -> None:
     ontology.imports.set(import_ids)
+
+
+def _update_model_atomic(model_id, data: dict, import_ids: list | None) -> str:
+    with transaction.atomic():
+        model = OntologyModel.objects.select_for_update().get(pk=model_id)
+        for field, value in data.items():
+            if field == "imports":
+                continue
+            setattr(model, field, value)
+        model.save()
+        if import_ids is not None:
+            model.imports.set(import_ids)
+            apply_model_imports_cascade(model, import_ids)
+        return str(model.pk)
 
 
 def _create_ontology_atomic(*, name, label, description, owner_id, import_ids: list) -> str:
@@ -428,6 +450,7 @@ def _update_ontology_atomic(ontology_id, data: dict, import_ids: list | None) ->
         ontology.save()
         if import_ids is not None:
             _set_ontology_imports_sync(ontology, import_ids)
+            apply_ontology_imports_cascade(ontology, import_ids)
         return str(ontology.pk)
 
 
@@ -479,9 +502,6 @@ class OntologySerializer(serializers.ModelSerializer):
         import_ids = None
         if "imports" in validated_data:
             imports = validated_data.pop("imports")
-            await validate_ontology_imports_change(
-                instance, {model.id for model in imports}
-            )
             import_ids = [model.id for model in imports]
         try:
             pk = await sync_to_async(_update_ontology_atomic, thread_sensitive=True)(

@@ -1,4 +1,5 @@
 import io
+import os
 from uuid import UUID
 
 from adrf import viewsets
@@ -11,6 +12,7 @@ from django.http import FileResponse
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotAuthenticated
+from rest_framework.exceptions import NotFound
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
@@ -151,6 +153,18 @@ class FileResponseMixin:
         return super().finalize_response(request, response, *args, **kwargs)
 
 
+def _artifact_file_response(content, path, fallback_name, mime_type):
+    if content is None:
+        raise NotFound("Содержимое артефакта не задано")
+    filename = os.path.basename(str(path or fallback_name or "artifact")) or "artifact"
+    return FileResponse(
+        io.BytesIO(bytes(content)),
+        as_attachment=True,
+        filename=filename,
+        content_type=mime_type or "application/octet-stream",
+    )
+
+
 class ModelAdminViewSet(FileResponseMixin, viewsets.ModelViewSet, ComponentMixin):
     component_name = "ATOntology"
     http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
@@ -184,7 +198,17 @@ class OntologyModelViewSet(ModelAdminViewSet):
         search = params.get("search")
         if search:
             qs = _apply_search(qs, search)
-        qs = _filter_by_uuid(qs, params, "imports", "imports__id")
+        raw_imports = []
+        for value in params.getlist("imports"):
+            raw_imports.extend(part.strip() for part in str(value).split(",") if part.strip())
+        if raw_imports:
+            import_ids = []
+            for raw in raw_imports:
+                try:
+                    import_ids.append(UUID(str(raw)))
+                except (ValueError, AttributeError, TypeError) as exc:
+                    raise ValidationError({"imports": "Некорректный UUID"}) from exc
+            qs = qs.filter(imports__id__in=import_ids).distinct()
         return qs
 
     @action(methods=["POST"], detail=False, url_path="import", parser_classes=[MultiPartParser])
@@ -322,6 +346,13 @@ class VertexTypeArtifactViewSet(ModelAdminViewSet):
             qs = _apply_search(qs, params["search"])
         return qs
 
+    @action(methods=["get"], detail=True, url_path="download")
+    async def download(self, request, pk=None):
+        instance = await self.aget_object()
+        return _artifact_file_response(
+            instance.default_content, instance.default_path, instance.name, instance.mime_type
+        )
+
 
 class RelationshipTypeArtifactViewSet(ModelAdminViewSet):
     queryset = (
@@ -336,6 +367,13 @@ class RelationshipTypeArtifactViewSet(ModelAdminViewSet):
         if params.get("search"):
             qs = _apply_search(qs, params["search"])
         return qs
+
+    @action(methods=["get"], detail=True, url_path="download")
+    async def download(self, request, pk=None):
+        instance = await self.aget_object()
+        return _artifact_file_response(
+            instance.default_content, instance.default_path, instance.name, instance.mime_type
+        )
 
 
 class OntologyViewSet(FileResponseMixin, viewsets.ModelViewSet, ComponentMixin):
@@ -403,7 +441,7 @@ def _ontology_access_filter(prefix: str, user_id: int | None):
     return Q(**{f"{prefix}__user_id__isnull": True}) | Q(**{f"{prefix}__user_id": user_id})
 
 
-class OntologyChildViewSet(viewsets.ModelViewSet, ComponentMixin):
+class OntologyChildViewSet(FileResponseMixin, viewsets.ModelViewSet, ComponentMixin):
     component_name = "ATOntology"
     http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
 
@@ -541,6 +579,16 @@ class VertexArtifactViewSet(OntologyChildViewSet):
         qs = _filter_by_uuid(qs, params, "definition", "definition_id")
         return qs
 
+    @action(methods=["get"], detail=True, url_path="download")
+    async def download(self, request, pk=None):
+        instance = await self.aget_object()
+        return _artifact_file_response(
+            instance.content,
+            instance.path,
+            instance.definition.name,
+            getattr(instance.definition, "mime_type", None),
+        )
+
 
 class RelationshipPropertyViewSet(OntologyChildViewSet):
     queryset = (
@@ -576,3 +624,13 @@ class RelationshipArtifactViewSet(OntologyChildViewSet):
         qs = _filter_by_uuid(qs, params, "relationship", "relationship_id")
         qs = _filter_by_uuid(qs, params, "definition", "definition_id")
         return qs
+
+    @action(methods=["get"], detail=True, url_path="download")
+    async def download(self, request, pk=None):
+        instance = await self.aget_object()
+        return _artifact_file_response(
+            instance.content,
+            instance.path,
+            instance.definition.name,
+            getattr(instance.definition, "mime_type", None),
+        )

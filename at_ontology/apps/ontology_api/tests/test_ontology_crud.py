@@ -215,16 +215,10 @@ class OntologyCRUDAPITestCase(TestCase):
         response = self.client.patch(
             f"/api/ontologies/{ontology['id']}/", {"imports": []}, format="json"
         )
-        assert response.status_code == 400
-        assert Ontology.objects.filter(pk=ontology["id"], imports__id=self.base_model.id).exists()
-        assert Vertex.objects.filter(pk=vertex.pk).exists()
-
-        vertex.delete()
-        response = self.client.patch(
-            f"/api/ontologies/{ontology['id']}/", {"imports": []}, format="json"
-        )
         assert response.status_code == 200, response.content
         assert response.json()["imports"] == []
+        assert not Ontology.objects.filter(pk=ontology["id"], imports__id=self.base_model.id).exists()
+        assert not Vertex.objects.filter(pk=vertex.pk).exists()
 
         response = self.client.patch(
             f"/api/ontologies/{ontology['id']}/",

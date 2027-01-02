@@ -336,6 +336,7 @@ class ModelCRUDAPITestCase(TestCase):
                 **self._auth_headers(),
             )
         assert response.status_code == 201
+        child_data_type = response.json()
 
         with auth_as(7, is_superuser=True):
             response = self.client.post(
@@ -374,7 +375,7 @@ class ModelCRUDAPITestCase(TestCase):
             )
         assert response.status_code == 400, response.content
 
-        # removing base import breaks derived_from -> 400
+        # removing base import cascades derived types
         with auth_as(7, is_superuser=True):
             response = self.client.patch(
                 f"/api/ontology-models/{model_id}/",
@@ -382,7 +383,10 @@ class ModelCRUDAPITestCase(TestCase):
                 format="json",
                 **self._auth_headers(),
             )
-        assert response.status_code == 400
+        assert response.status_code == 200, response.content
+        assert response.json()["imports"] == []
+        assert not DataType.objects.filter(pk=child_data_type["id"]).exists()
+        assert VertexType.objects.filter(pk=vertex_type["id"]).exists()
 
         # imports M2M persists when valid
         with auth_as(7, is_superuser=True):
@@ -799,7 +803,7 @@ class ModelRelinkingValidationTestCase(TestCase):
             assert response.status_code == 201, response.content
             derived_c = response.json()
 
-        # removing B from A breaks C's derived type -> 400
+        # removing B from A cascades derived type in dependent model C
         with auth_as(7, is_superuser=True):
             response = self.client.patch(
                 f"/api/ontology-models/{model_a['id']}/",
@@ -807,14 +811,11 @@ class ModelRelinkingValidationTestCase(TestCase):
                 format="json",
                 **self._headers(),
             )
-        assert response.status_code == 400, response.content
-        assert OntologyModel.objects.filter(pk=model_a["id"], imports__id=model_b["id"]).exists()
+        assert response.status_code == 200, response.content
+        assert not OntologyModel.objects.filter(pk=model_a["id"], imports__id=model_b["id"]).exists()
+        assert not DataType.objects.filter(pk=derived_c["id"]).exists()
 
-        with auth_as(7, is_superuser=True):
-            response = self.client.delete(f"/api/data-types/{derived_c['id']}/", **self._headers())
-            assert response.status_code == 204
-
-        # ontology importing C uses B vertex type -> 400 until removed
+        # ontology importing C uses B vertex type -> deleted by cascade
         ontology = Ontology.objects.create(name="chain-ontology")
         ontology.imports.add(model_c["id"])
         vertex = Vertex.objects.create(
@@ -827,15 +828,5 @@ class ModelRelinkingValidationTestCase(TestCase):
                 format="json",
                 **self._headers(),
             )
-        assert response.status_code == 400, response.content
-        assert vertex.pk is not None
-
-        vertex.delete()
-        with auth_as(7, is_superuser=True):
-            response = self.client.patch(
-                f"/api/ontology-models/{model_a['id']}/",
-                {"imports": []},
-                format="json",
-                **self._headers(),
-            )
         assert response.status_code == 200, response.content
+        assert not Vertex.objects.filter(pk=vertex.pk).exists()
