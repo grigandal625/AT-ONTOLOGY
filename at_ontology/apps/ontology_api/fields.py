@@ -37,3 +37,33 @@ class Base64BinaryField(fields.CharField):
             return base64.b64decode(data, validate=True)
         except (binascii.Error, ValueError) as exc:
             raise serializers.ValidationError("Некорректная base64-строка") from exc
+
+
+class ArtifactBinaryField(Base64BinaryField):
+    """Accepts either a base64 string (JSON) or an uploaded file (multipart)."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.allow_blank = True
+
+    @staticmethod
+    def _from_bytes_or_base64(data):
+        if data is None or data == "":
+            return None
+        if isinstance(data, str):
+            if not data:
+                return None
+            try:
+                return base64.b64decode(data, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise serializers.ValidationError("Некорректная base64-строка") from exc
+        if hasattr(data, "read"):
+            content = data.read()
+            return bytes(content) if content is not None else None
+        raise serializers.ValidationError("Ожидается файл или base64-строка")
+
+    def to_internal_value(self, data):
+        return self._from_bytes_or_base64(data)
+
+    async def ato_internal_value(self, data):
+        return self._from_bytes_or_base64(data)

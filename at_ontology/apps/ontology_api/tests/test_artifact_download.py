@@ -142,3 +142,67 @@ class ArtifactDownloadTests(TestCase):
             )
         assert response.status_code == 200
         assert b"".join(response.streaming_content) == b"secret"
+
+
+class ArtifactMultipartUploadTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.model = load_base_model()
+        cls.node_type = VertexType.objects.get(
+            ontology_model=cls.model, name="Base.vertex_types.Node"
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def _headers(self):
+        return {"HTTP_AUTHORIZATION": "Token tok"}
+
+    def test_create_vertex_type_artifact_with_file(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        with auth_as(7, is_superuser=True):
+            response = self.client.post(
+                "/api/vertex-type-artifacts/",
+                {
+                    "vertex_type": str(self.node_type.id),
+                    "name": "multipart-def",
+                    "default_path": "files/u.txt",
+                    "mime_type": "text/plain",
+                    "default_content": SimpleUploadedFile("u.txt", b"hello multipart", content_type="text/plain"),
+                },
+                format="multipart",
+                **self._headers(),
+            )
+        assert response.status_code == 201, response.content
+        artifact_id = response.json()["id"]
+        download = self.client.get(f"/api/vertex-type-artifacts/{artifact_id}/download/")
+        assert download.status_code == 200
+        assert b"".join(download.streaming_content) == b"hello multipart"
+
+    def test_update_vertex_artifact_with_file(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        ontology = Ontology.objects.create(name="multipart-ontology")
+        ontology.imports.add(self.model)
+        vertex = Vertex.objects.create(ontology=ontology, name="v", type=self.node_type)
+        artifact_def = VertexTypeArtifactDefinition.objects.create(
+            vertex_type=self.node_type, name="upload-assignment"
+        )
+        assignment = VertexArtifactAssignment.objects.create(
+            vertex=vertex, definition=artifact_def, path="old.txt", content=b"old"
+        )
+        with auth_as(7, is_superuser=True):
+            response = self.client.patch(
+                f"/api/vertex-artifacts/{assignment.id}/",
+                {
+                    "path": "new.txt",
+                    "content": SimpleUploadedFile("new.txt", b"new-data", content_type="text/plain"),
+                },
+                format="multipart",
+                **self._headers(),
+            )
+        assert response.status_code == 200, response.content
+        assignment.refresh_from_db()
+        assert assignment.path == "new.txt"
+        assert bytes(assignment.content) == b"new-data"

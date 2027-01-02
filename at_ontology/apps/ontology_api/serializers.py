@@ -224,7 +224,7 @@ from at_ontology.apps.ontology_model.models import RelationshipTypeArtifactDefin
 from at_ontology.apps.ontology_model.models import RelationshipTypePropertyDefinition
 from at_ontology.apps.ontology_model.models import VertexTypeArtifactDefinition
 from at_ontology.apps.ontology_model.models import VertexTypePropertyDefinition
-from at_ontology.apps.ontology_api.fields import Base64BinaryField
+from at_ontology.apps.ontology_api.fields import ArtifactBinaryField
 
 
 async def _parent_model_id(parent, instance, parent_field: str, parent_cls):
@@ -345,7 +345,7 @@ class RelationshipTypePropertySerializer(ValidatedModelSerializer):
 class VertexTypeArtifactSerializer(ValidatedModelSerializer):
     id = AsyncUUIDField(read_only=True)
     vertex_type = PrimaryKeyRelatedField(queryset=VertexType.objects.all(), required=True)
-    default_content = Base64BinaryField()
+    default_content = ArtifactBinaryField()
 
     class Meta:
         model = VertexTypeArtifactDefinition
@@ -375,7 +375,7 @@ class VertexTypeArtifactSerializer(ValidatedModelSerializer):
 class RelationshipTypeArtifactSerializer(ValidatedModelSerializer):
     id = AsyncUUIDField(read_only=True)
     relationship_type = PrimaryKeyRelatedField(queryset=RelationshipType.objects.all(), required=True)
-    default_content = Base64BinaryField()
+    default_content = ArtifactBinaryField()
 
     class Meta:
         model = RelationshipTypeArtifactDefinition
@@ -736,7 +736,7 @@ class VertexArtifactSerializer(ValidatedModelSerializer):
     id = AsyncUUIDField(read_only=True)
     vertex = PrimaryKeyRelatedField(queryset=Vertex.objects.all(), required=True)
     definition = PrimaryKeyRelatedField(queryset=VertexTypeArtifactDefinition.objects.all(), required=True)
-    content = Base64BinaryField()
+    content = ArtifactBinaryField()
 
     class Meta:
         model = VertexArtifactAssignment
@@ -762,7 +762,7 @@ class RelationshipArtifactSerializer(ValidatedModelSerializer):
     definition = PrimaryKeyRelatedField(
         queryset=RelationshipTypeArtifactDefinition.objects.all(), required=True
     )
-    content = Base64BinaryField()
+    content = ArtifactBinaryField()
 
     class Meta:
         model = RelationshipArtifactAssignment
